@@ -48,6 +48,62 @@ jobs:
       - name: Outcome eval (frozen snapshot, offline)
         run: uv run ukco eval run --check --summary-md "$GITHUB_STEP_SUMMARY"
 
+  # Scores the frozen eval sets on the PR's base and on the PR, and posts the difference as
+  # one PR comment (edited on every push). Offline: no database, no Companies House calls.
+  # Held-out test-* sets never run here. Counts only: per-company scores stay on the runner.
+  eval-report:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Eval the base
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          cd "$RUNNER_TEMP/base/backend"
+          uv sync --locked
+          for set in v0 dev-v1; do
+            if [ -f "../evals/data/$set/snapshot.jsonl.gz" ]; then
+              uv run ukco eval run --name "$set" > /dev/null
+            fi
+          done
+      - name: Eval this PR
+        run: |
+          uv sync --locked
+          for set in v0 dev-v1; do uv run ukco eval run --name "$set" > /dev/null; done
+      - name: Compare
+        run: |
+          uv run ukco eval compare --base "$RUNNER_TEMP/base/evals/results" \
+            --base-label "${{ github.base_ref }}@${BASE_SHA::7}" --out "$RUNNER_TEMP/eval.md"
+          cat "$RUNNER_TEMP/eval.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Post or update the PR comment
+        # A fork's PR gets a read-only token: the job summary above is its report.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]")
+                      | select(.body | startswith("<!-- ukco-eval-comment -->")) | .id' | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/eval.md" > /dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$RUNNER_TEMP/eval.md" > /dev/null
+          fi
+
   docker:
     runs-on: ubuntu-latest
     steps:

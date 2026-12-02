@@ -42,7 +42,7 @@ Budget: ~3–4 h/day, 6 days/week, 7th day is buffer. Product decision: [ADR-004
 ## Weeks 4–6: evals + observability + pipeline
 - ✅ **Held-out test set** `test-v1` (100 companies, logged access): current rules score **AUC 0.57** there (0.68 on the development set v0 was optimistic).
 - **Beat the held-out baseline (AUC 0.57 on test-v1), developing on v0 only:** leading indicators (late-filing history, persistent net liabilities, no/dormant accounts in year 2), `RP05` move to the Companies House default address; director churn relative to board size (Greggs, a FTSE 250 board, is flagged for 4 changes in 12 months: normal rotation); human rule-fidelity labels.
-- Eval set to ~100 companies; **evals on every PR** (frozen snapshot, no live API), results table posted as PR comment + README.
+- ✅ Eval set to 400 companies (`dev-v1`); **evals on every PR** (frozen snapshot, no live API): AUC gate on `v0`, plus a PR comment comparing `v0` and `dev-v1` against the base branch.
 - Financial-extraction accuracy vs hand-checked figures; PDF-only fallback (OCR balance-sheet pages + LLM extraction, [ADR-003](adr/0003-ocr-for-filing-documents.md)).
 - Langfuse dashboards: cost and latency per report.
 - Airflow: watchlist monitoring DAG (nightly re-run, alert on new flags) + eval-snapshot refresh DAG.

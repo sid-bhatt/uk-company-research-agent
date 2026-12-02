@@ -175,5 +175,10 @@ uv run ukco eval run --check          # CI: fail if AUC drops > 0.05 below basel
 uv run ukco eval run --update-baseline
 uv run ukco eval build --name v1      # re-sample from the live API (needs a key)
 uv run ukco eval fidelity-sheet       # regenerate the labelling sheet
+uv run ukco eval compare --base <other checkout>/evals/results   # before/after table
 ```
-Every PR runs `ukco eval run --check` in CI and posts the table to the job summary.
+Every PR runs `ukco eval run --check` in CI (the gate). A second CI job, `eval-report`, scores
+`v0` and `dev-v1` on the PR's base and on the PR, and posts the difference as one PR comment,
+edited on every push: AUC before and after, how many scores moved, which flags were raised
+or cleared, and per-flag catch and false-alarm rates that changed. It shows counts only, never
+company numbers, and never runs the held-out `test-*` sets.

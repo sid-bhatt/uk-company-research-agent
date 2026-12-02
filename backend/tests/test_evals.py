@@ -186,3 +186,47 @@ def test_frozen_sets_are_never_rebuilt_in_place(
     (tmp_path / "data" / "v0" / "snapshot.jsonl.gz").write_bytes(b"")
     result = CliRunner().invoke(cli.app, ["eval", "build", "--name", "v0"])
     assert result.exit_code != 0 and "frozen" in plain(result.output)
+
+
+def test_compare_reports_counts_never_company_numbers(tmp_path: Path) -> None:
+    import json
+
+    from ukco.evals.compare import MARKER, compare
+
+    def write(root: Path, name: str, auc_: float, rows: list[dict]) -> None:
+        d = root / name
+        d.mkdir(parents=True)
+        summary = {
+            "companies": len(rows),
+            "score_auc": {"auc": auc_},
+            "score_auc_without_deadline_flags": {"auc": 0.5},
+            "mean_score": {"adverse": 10.0, "not_adverse": 5.0},
+            "per_flag": {
+                "filing_history": {
+                    "flagged": sum("filing_history" in r["flags"] for r in rows),
+                    "recall": 0.5,
+                    "false_alarm_rate": 0.1,
+                }
+            },
+        }
+        (d / "summary.json").write_text(json.dumps(summary))
+        (d / "companies.local.json").write_text(json.dumps(rows))
+
+    def row(number: str, score: int, flags: list[str]) -> dict:
+        return {"company_number": number, "score": score, "flags": flags}
+
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "dev-v1", 0.6, [row("11111111", 0, []), row("22222222", 5, ["x"])])
+    write(head, "dev-v1", 0.65, [row("11111111", 4, ["filing_history"]), row("22222222", 5, ["x"])])
+    write(head, "v0", 0.7, [row("33333333", 1, [])])
+    write(head, "test-v1", 0.9, [row("44444444", 1, [])])
+
+    md = compare(base, head, base_label="main@abc")
+    assert md.startswith(MARKER)
+    assert "| dev-v1 | development | 2 | 0.6 | **0.65** | +0.050 |" in md
+    assert "1 of 2 scores changed (1 up, 0 down)" in md
+    assert "`filing_history` +1" in md
+    assert "| filing_history | 0 → 1 |" in md
+    assert "**v0**: no results on `main@abc`" in md
+    assert "test-v1" not in md  # held out: never on a PR
+    assert not re.search(r"\d{8}", md)  # no company numbers in a public comment

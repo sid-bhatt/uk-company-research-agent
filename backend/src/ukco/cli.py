@@ -580,5 +580,22 @@ def eval_run(
         typer.secho(f"✓ AUC {now} within {tolerance} of baseline {before}", fg="green")
 
 
+@evals.command("compare")
+def eval_compare(
+    base: Annotated[Path, typer.Option(help="evals/results directory of the base run.")],
+    head: Annotated[Path, typer.Option(help="evals/results directory of this run.")] = EVAL_DIR
+    / "results",
+    base_label: Annotated[str, typer.Option(help="Name of the base, e.g. main@abc1234.")] = "base",
+    out: Annotated[Path | None, typer.Option(help="Write the Markdown here.")] = None,
+) -> None:
+    """Markdown comparing this eval run to a base run (posted as a PR comment in CI)."""
+    from ukco.evals.compare import compare
+
+    markdown = compare(base, head, base_label=base_label)
+    if out:
+        out.write_text(markdown)
+    typer.echo(markdown)
+
+
 if __name__ == "__main__":
     app()
